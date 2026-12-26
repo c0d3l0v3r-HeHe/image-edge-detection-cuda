@@ -1,7 +1,7 @@
-# CUDA Batch Image Processing Project
+# CUDA Batch Image Preprocessing Project
 
-This project performs GPU-based image processing on a large dataset (200 grayscale images).  
-It uses a custom CUDA kernel to run Sobel-like edge magnitude processing across the entire batch.
+This project performs GPU-based image preprocessing on a large dataset (200 grayscale images).  
+It uses a custom CUDA kernel to run 3x3 box blur denoising followed by contrast stretching across the entire batch.
 
 ## Assignment Requirement Coverage
 
@@ -11,11 +11,11 @@ It uses a custom CUDA kernel to run Sobel-like edge magnitude processing across 
 
 ## Project Structure
 
-- `src/batchImageProcessor.cu` - CUDA program that loads all `.pgm` files, processes them on GPU, and writes outputs
+- `src/batchImageProcessor.cu` - CUDA program that loads all `.pgm` files, preprocesses them on GPU, and writes outputs
 - `src/generate_dataset.py` - creates 200 grayscale `.pgm` input images
 - `run.sh` - end-to-end script (generate data, build, execute)
 - `data/input/` - generated input images
-- `data/output/` - processed images + execution log
+- `data/output/` - preprocessed images + execution log
 
 ## Quick Start
 
@@ -28,7 +28,7 @@ chmod +x run.sh
 
 After a successful run:
 
-- `data/output/processed_0.pgm ... processed_199.pgm`
+- `data/output/preprocessed_0.pgm ... preprocessed_199.pgm`
 - `data/output/run_log.txt`
 
 `run_log.txt` contains:

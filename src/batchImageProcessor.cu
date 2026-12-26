@@ -14,8 +14,19 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+__device__ __forceinline__ unsigned char clampToByte(float v) {
+    if (v < 0.0f) {
+        return 0;
+    }
+    if (v > 255.0f) {
+        return 255;
+    }
+    return static_cast<unsigned char>(v);
+}
+
 __global__ void processKernel(const unsigned char* input, unsigned char* output,
-                              int width, int height, int batchSize) {
+                              int width, int height, int batchSize,
+                              float contrastGain, float brightnessOffset) {
     const int idx = blockIdx.x * blockDim.x + threadIdx.x;
     const int pixelsPerImage = width * height;
     const int totalPixels = pixelsPerImage * batchSize;
@@ -28,19 +39,20 @@ __global__ void processKernel(const unsigned char* input, unsigned char* output,
     const int x = p % width;
     const int y = p / width;
 
-    const int left = (x > 0) ? (p - 1) : p;
-    const int right = (x < width - 1) ? (p + 1) : p;
-    const int up = (y > 0) ? (p - width) : p;
-    const int down = (y < height - 1) ? (p + width) : p;
-
     const int base = img * pixelsPerImage;
-    const int gx = static_cast<int>(input[base + right]) - static_cast<int>(input[base + left]);
-    const int gy = static_cast<int>(input[base + down]) - static_cast<int>(input[base + up]);
-    int mag = abs(gx) + abs(gy);
-    if (mag > 255) {
-        mag = 255;
+    int sum = 0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        const int ny = min(max(y + dy, 0), height - 1);
+        for (int dx = -1; dx <= 1; ++dx) {
+            const int nx = min(max(x + dx, 0), width - 1);
+            const int np = ny * width + nx;
+            sum += static_cast<int>(input[base + np]);
+        }
     }
-    output[base + p] = static_cast<unsigned char>(mag);
+
+    const float blurred = static_cast<float>(sum) / 9.0f;
+    const float enhanced = (blurred - 128.0f) * contrastGain + 128.0f + brightnessOffset;
+    output[base + p] = clampToByte(enhanced);
 }
 
 static bool readPGM(const std::string& path, std::vector<unsigned char>& data,
@@ -228,7 +240,10 @@ int main(int argc, char** argv) {
 
     const int threads = 256;
     const int blocks = static_cast<int>((totalPixels + threads - 1) / threads);
-    processKernel<<<blocks, threads>>>(dInput, dOutput, width, height, batchSize);
+    const float contrastGain = 1.25f;
+    const float brightnessOffset = 8.0f;
+    processKernel<<<blocks, threads>>>(dInput, dOutput, width, height, batchSize,
+                                       contrastGain, brightnessOffset);
     err = cudaGetLastError();
     if (err != cudaSuccess) {
         std::cerr << "Kernel launch failed: " << cudaGetErrorString(err) << "\n";
@@ -256,7 +271,7 @@ int main(int argc, char** argv) {
             hostOutput.begin() + static_cast<size_t>(i + 1) * pixelsPerImage);
 
         std::ostringstream name;
-        name << "processed_" << i << ".pgm";
+        name << "preprocessed_" << i << ".pgm";
         if (!writePGM(outputDir + "/" + name.str(), outImg, width, height)) {
             std::cerr << "Failed writing output image " << i << "\n";
             cudaFree(dInput);
@@ -273,6 +288,9 @@ int main(int argc, char** argv) {
         log << "images_processed: " << batchSize << "\n";
         log << "image_size: " << width << "x" << height << "\n";
         log << "total_pixels: " << totalPixels << "\n";
+        log << "preprocessing: box_blur_3x3 + contrast_stretch\n";
+        log << "contrast_gain: " << contrastGain << "\n";
+        log << "brightness_offset: " << brightnessOffset << "\n";
         log << "kernel+copy_time_ms: " << elapsedMs << "\n";
     }
 
