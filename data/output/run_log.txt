@@ -1,7 +1,7 @@
-timestamp: 2026-04-22 20:14:55
+timestamp: 2026-04-23 00:09:54
 input_dir: data/input
 output_dir: data/output
 images_processed: 200
 image_size: 256x256
 total_pixels: 13107200
-kernel+copy_time_ms: 32.8983
+kernel+copy_time_ms: 3.73472
